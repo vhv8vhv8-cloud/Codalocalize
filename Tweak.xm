@@ -25,12 +25,11 @@ static NSString *translateString(NSString *text) {
     }
 }
 
-// Hàm quét sâu toàn bộ hệ thống view và cửa sổ của app để dịch toàn màn hình
+// Hàm quét toàn diện mọi ngóc ngách giao diện (UILabel, UIButton, UITextField, UITextView)
 static void scanAndTranslateView(UIView *view) {
     for (UIView *subview in view.subviews) {
         if (subview == floatingButton) continue;
         
-        // Dịch UILabel
         if ([subview isKindOfClass:[UILabel class]]) {
             UILabel *label = (UILabel *)subview;
             NSString *origText = label.text;
@@ -42,9 +41,7 @@ static void scanAndTranslateView(UIView *view) {
                     });
                 });
             }
-        } 
-        // Dịch UIButton
-        else if ([subview isKindOfClass:[UIButton class]]) {
+        } else if ([subview isKindOfClass:[UIButton class]]) {
             UIButton *btn = (UIButton *)subview;
             NSString *currentTitle = [btn titleForState:UIControlStateNormal];
             if (currentTitle.length > 0) {
@@ -55,9 +52,7 @@ static void scanAndTranslateView(UIView *view) {
                     });
                 });
             }
-        }
-        // Dịch UITextField
-        else if ([subview isKindOfClass:[UITextField class]]) {
+        } else if ([subview isKindOfClass:[UITextField class]]) {
             UITextField *textField = (UITextField *)subview;
             if (textField.placeholder.length > 0) {
                 dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -67,9 +62,7 @@ static void scanAndTranslateView(UIView *view) {
                     });
                 });
             }
-        }
-        // Dịch UITextView
-        else if ([subview isKindOfClass:[UITextView class]]) {
+        } else if ([subview isKindOfClass:[UITextView class]]) {
             UITextView *textView = (UITextView *)subview;
             if (textView.text.length > 0) {
                 dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -81,7 +74,6 @@ static void scanAndTranslateView(UIView *view) {
             }
         }
         
-        // Tiếp tục quét đệ quy các tầng con bên trong
         if (subview.subviews.count > 0) {
             scanAndTranslateView(subview);
         }
@@ -109,14 +101,14 @@ static void scanAndTranslateView(UIView *view) {
 }
 
 + (void)handleTap:(id)sender {
-    NSArray *windows = [[UIApplication sharedApplication] windows];
-    for (UIWindow *window in windows) {
+    // Quét toàn bộ các cửa sổ của ứng dụng khi bấm nút dịch
+    for (UIWindow *window in [[UIApplication sharedApplication] windows]) {
         scanAndTranslateView(window);
     }
 }
 @end
 
-// Khởi tạo bong bóng nổi hiển thị trên mọi cửa sổ giao diện
+// Hook vào chu kỳ hiển thị cửa sổ chính của app để gắn nút nổi quyền cao
 %hook UIWindow
 - (void)makeKeyAndVisible {
     %orig;
