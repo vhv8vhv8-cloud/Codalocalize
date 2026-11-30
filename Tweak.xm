@@ -3,105 +3,57 @@
 
 static UIButton *floatingButton = nil;
 
-// Hàm gọi Google Translate API dịch chữ tự động
-static NSString *translateString(NSString *text) {
-    if (!text || text.length == 0 || text.length > 200) return text;
-    if ([text rangeOfString:@"http"].location != NSNotFound) return text;
+// Hàm dịch bất đồng bộ an toàn tuyệt đối, không gây treo tiến trình build hay ứng dụng
+static void translateAndSetText(id target, NSString *text, BOOL isButton) {
+    if (!text || text.length == 0 || text.length > 200) return;
+    if ([text rangeOfString:@"http"].location != NSNotFound) return;
     
-    NSString *encoded = [text stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
-    NSString *urlStr = [NSString stringWithFormat:@"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=%@", encoded];
-    
-    NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:urlStr]];
-    if (!data) return text;
-    
-    NSError *err = nil;
-    NSArray *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
-    if (err || !json || json.count == 0) return text;
-    
-    @try {
-        return json[0][0][0];
-    } @catch (NSException *e) {
-        return text;
-    }
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSString *encoded = [text stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
+        NSString *urlStr = [NSString stringWithFormat:@"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=%@", encoded];
+        
+        NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:urlStr]];
+        if (!data) return;
+        
+        NSError *err = nil;
+        NSArray *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
+        if (err || !json || json.count == 0) return;
+        
+        @try {
+            NSString *trans = json[0][0][0];
+            if (trans && trans.length > 0) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (isButton) {
+                        [(UIButton *)target setTitle:trans forState:UIControlStateNormal];
+                    } else {
+                        [(UILabel *)target setText:trans];
+                    }
+                });
+            }
+        } @catch (NSException *e) {}
+    });
 }
 
-// Hàm quét sâu vào bộ nhớ giao diện để moi toàn bộ chữ hiển thị và biến động
-static void deepScanAndTranslate(UIView *view) {
+// Hàm quét đệ quy các thành phần giao diện
+static void scanAndTranslateView(UIView *view) {
     for (UIView *subview in view.subviews) {
         if (subview == floatingButton) continue;
         
-        // 1. Quét UILabel
         if ([subview isKindOfClass:[UILabel class]]) {
             UILabel *label = (UILabel *)subview;
             if (label.text.length > 0) {
-                NSString *orig = label.text;
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                    NSString *trans = translateString(orig);
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        label.text = trans;
-                    });
-                });
+                translateAndSetText(label, label.text, NO);
             }
-            if (label.attributedText.string.length > 0) {
-                NSString *origAttr = label.attributedText.string;
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                    NSString *trans = translateString(origAttr);
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        label.text = trans;
-                    });
-                });
-            }
-        } 
-        // 2. Quét UIButton
-        else if ([subview isKindOfClass:[UIButton class]]) {
+        } else if ([subview isKindOfClass:[UIButton class]]) {
             UIButton *btn = (UIButton *)subview;
             NSString *title = [btn titleForState:UIControlStateNormal];
             if (title.length > 0) {
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                    NSString *trans = translateString(title);
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        [btn setTitle:trans forState:UIControlStateNormal];
-                    });
-                });
-            }
-        } 
-        // 3. Quét UITextField & UITextView
-        else if ([subview isKindOfClass:[UITextField class]]) {
-            UITextField *tf = (UITextField *)subview;
-            if (tf.text.length > 0) {
-                NSString *orig = tf.text;
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                    NSString *trans = translateString(orig);
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        tf.text = trans;
-                    });
-                });
-            }
-            if (tf.placeholder.length > 0) {
-                NSString *origPl = tf.placeholder;
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                    NSString *trans = translateString(origPl);
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        tf.placeholder = trans;
-                    });
-                });
-            }
-        } else if ([subview isKindOfClass:[UITextView class]]) {
-            UITextView *tv = (UITextView *)subview;
-            if (tv.text.length > 0) {
-                NSString *orig = tv.text;
-                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-                    NSString *trans = translateString(orig);
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        tv.text = trans;
-                    });
-                });
+                translateAndSetText(btn, title, YES);
             }
         }
         
-        // Quét đệ quy xuống các tầng con bên trong bộ nhớ
         if (subview.subviews.count > 0) {
-            deepScanAndTranslate(subview);
+            scanAndTranslateView(subview);
         }
     }
 }
@@ -113,7 +65,6 @@ static void deepScanAndTranslate(UIView *view) {
 + (void)handlePan:(UIPanGestureRecognizer *)recognizer {
     UIView *btn = recognizer.view;
     CGPoint translation = [recognizer translationInView:btn.superview];
-    
     btn.center = CGPointMake(btn.center.x + translation.x, btn.center.y + translation.y);
     [recognizer setTranslation:CGPointZero inView:btn.superview];
     
@@ -127,15 +78,13 @@ static void deepScanAndTranslate(UIView *view) {
 }
 
 + (void)handleTap:(id)sender {
-    // Quét toàn bộ các cửa sổ đang hoạt động trong RAM của ứng dụng
-    NSArray *windows = [[UIApplication sharedApplication] windows];
-    for (UIWindow *window in windows) {
-        deepScanAndTranslate(window);
+    for (UIWindow *window in [[UIApplication sharedApplication] windows]) {
+        scanAndTranslateView(window);
     }
 }
 @end
 
-// Khởi tạo bong bóng nổi di chuyển tự do
+// Tạo bong bóng nổi di chuyển tự do trên màn hình
 %hook UIWindow
 - (void)makeKeyAndVisible {
     %orig;
