@@ -1,44 +1,43 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 
-// Hàm gửi yêu cầu tự động dịch chữ qua Google Translate API miễn phí
-static NSString *translateText(NSString *sourceText) {
-    if (!sourceText || sourceText.length == 0) return sourceText;
+// Hàm gửi chữ tiếng Trung lên Google Translate để dịch tự động sang tiếng Việt
+static NSString *autoTranslate(NSString *text) {
+    if (!text || text.length == 0 || text.length > 150) return text;
+    if ([text rangeOfString:@"http"].location != NSNotFound) return text;
     
-    // Chuyển đổi chuỗi sang định dạng URL safe
-    NSString *encodedText = [sourceText stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
-    NSString *urlString = [NSString stringWithFormat:@"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=%@", encodedText];
+    NSString *encoded = [text stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
+    NSString *urlStr = [NSString stringWithFormat:@"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=%@", encoded];
     
-    NSURL *url = [NSURL URLWithString:urlString];
-    NSData *data = [NSData dataWithContentsOfURL:url];
-    if (!data) return sourceText;
+    NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:urlStr]];
+    if (!data) return text;
     
-    NSError *error = nil;
-    NSArray *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
-    if (error || !json || json.count == 0) return sourceText;
+    NSError *err = nil;
+    NSArray *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
+    if (err || !json || json.count == 0) return text;
     
-    // Lấy kết quả dịch từ mảng trả về của Google
-    NSArray *sentenceArray = json[0];
-    if (sentenceArray && sentenceArray.count > 0) {
-        NSArray *translatedSentence = sentenceArray[0];
-        if (translatedSentence && translatedSentence.count > 0) {
-            return translatedSentence[0];
-        }
+    @try {
+        return json[0][0][0];
+    } @catch (NSException *e) {
+        return text;
     }
-    return sourceText;
 }
 
+// Tự động bắt và dịch tất cả các nhãn chữ trên giao diện
 %hook UILabel
 - (void)setText:(NSString *)text {
-    // Gọi tự động dịch chữ sang tiếng Việt qua Google API
-    NSString *translated = translateText(text);
-    %orig(translated);
+    %orig(autoTranslate(text));
 }
 %end
 
 %hook UIButton
 - (void)setTitle:(NSString *)title forState:(UIControlState)state {
-    NSString *translated = translateText(title);
-    %orig(translated, state);
+    %orig(autoTranslate(title), state);
+}
+%end
+
+%hook UITextField
+- (void)setPlaceholder:(NSString *)placeholder {
+    %orig(autoTranslate(placeholder));
 }
 %end
