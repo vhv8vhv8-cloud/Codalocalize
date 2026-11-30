@@ -1,9 +1,9 @@
 package: com.codalocalize.tweak
 name: CodaLocalize
-author: THTM <giosgame12@gmail.com>
+author: CodaLocalize
 description: UIKit & Vision OCR screen translation tweak for iOS.
 depends: mobilesubstrate (>= 0.9.5000), firmware (>= 13.0)
 version: 1.0.0
 architecture: iphoneos-arm
-maintainer: THTM
+maintainer: CodaLocalize
 section: Tweaks
