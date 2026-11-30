@@ -1,31 +1,44 @@
 #import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
+
+// Hàm gửi yêu cầu tự động dịch chữ qua Google Translate API miễn phí
+static NSString *translateText(NSString *sourceText) {
+    if (!sourceText || sourceText.length == 0) return sourceText;
+    
+    // Chuyển đổi chuỗi sang định dạng URL safe
+    NSString *encodedText = [sourceText stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
+    NSString *urlString = [NSString stringWithFormat:@"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=%@", encodedText];
+    
+    NSURL *url = [NSURL URLWithString:urlString];
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    if (!data) return sourceText;
+    
+    NSError *error = nil;
+    NSArray *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
+    if (error || !json || json.count == 0) return sourceText;
+    
+    // Lấy kết quả dịch từ mảng trả về của Google
+    NSArray *sentenceArray = json[0];
+    if (sentenceArray && sentenceArray.count > 0) {
+        NSArray *translatedSentence = sentenceArray[0];
+        if (translatedSentence && translatedSentence.count > 0) {
+            return translatedSentence[0];
+        }
+    }
+    return sourceText;
+}
 
 %hook UILabel
 - (void)setText:(NSString *)text {
-    if (!text) {
-        %orig(text);
-        return;
-    }
-    // Danh sách các từ tiếng Trung cần đổi sang tiếng Việt
-    NSDictionary *dict = @{
-        @"设置" : @"Cài đặt",
-        @"账户" : @"Tài khoản",
-        @"确定" : @"Xác nhận",
-        @"取消" : @"Hủy",
-        @"版本" : @"Phiên bản",
-        @"构建号" : @"Mã bản dựng",
-        @"开发者" : @"Nhà the phát triển",
-        @"启动时自动检查更新" : @"Tự động kiểm tra cập nhật khi khởi động",
-        @"检查更新" : @"Kiểm tra cập nhật",
-        @"官网" : @"Trang chủ",
-        @"GitHub 仓库" : @"Kho lưu trữ GitHub",
-        @"交流群" : @"Nhóm trao đổi",
-        @"问题反馈" : @"Phản hồi vấn đề",
-        @"版本发布" : @"Phát hành phiên bản",
-        @"开源许可与致谢" : @"Giấy phép mã nguồn mở & Lời cảm ơn",
-        @"查看完整免责声明" : @"Xem tuyên bố miễn trừ trách nhiệm"
-    };
-    NSString *translated = dict[text];
-    %orig(translated ? translated : text);
+    // Gọi tự động dịch chữ sang tiếng Việt qua Google API
+    NSString *translated = translateText(text);
+    %orig(translated);
+}
+%end
+
+%hook UIButton
+- (void)setTitle:(NSString *)title forState:(UIControlState)state {
+    NSString *translated = translateText(title);
+    %orig(translated, state);
 }
 %end
