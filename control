@@ -1,9 +1,9 @@
-Package: com.yourname.codalocalize
-Name: Codalocalize
-Depends: mobilesubstrate
-Version: 1.0.0
-Architecture: iphoneos-arm
-Description: Localize CodaIOS to Vietnamese
-Maintainer: YourName
-Author: YourName
-Section: Tweaks
+package: com.codalocalize.tweak
+name: CodaLocalize
+author: YourName
+description: UIKit & Vision OCR screen translation tweak for iOS.
+depends: mobilesubstrate (>= 0.9.5000), firmware (>= 13.0)
+version: 1.0.0
+architecture: iphoneos-arm
+maintainer: YourName
+section: Tweaks
