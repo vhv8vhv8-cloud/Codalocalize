@@ -25,9 +25,11 @@ static NSString *translateString(NSString *text) {
     }
 }
 
-// Quét và dịch toàn bộ chữ trên màn hình (chạy ngầm để không làm đơ máy)
+// Đệ quy quét toàn bộ màn hình để dịch nhãn và nút
 static void translateView(UIView *view) {
     for (UIView *subview in view.subviews) {
+        if (subview == floatingButton) continue;
+        
         if ([subview isKindOfClass:[UILabel class]]) {
             UILabel *label = (UILabel *)subview;
             NSString *origText = label.text;
@@ -39,7 +41,7 @@ static void translateView(UIView *view) {
                     });
                 });
             }
-        } else if ([subview isKindOfClass:[UIButton class]] && subview != floatingButton) {
+        } else if ([subview isKindOfClass:[UIButton class]]) {
             UIButton *btn = (UIButton *)subview;
             NSString *currentTitle = [btn titleForState:UIControlStateNormal];
             if (currentTitle.length > 0) {
@@ -61,7 +63,24 @@ static void translateView(UIView *view) {
 @end
 
 @implementation FloatingController
-+ (void)handleFloatingButton:(id)sender {
++ (void)handlePan:(UIPanGestureRecognizer *)recognizer {
+    UIView *btn = recognizer.view;
+    CGPoint translation = [recognizer translationInView:btn.superview];
+    
+    btn.center = CGPointMake(btn.center.x + translation.x, btn.center.y + translation.y);
+    [recognizer setTranslation:CGPointZero inView:btn.superview];
+    
+    if (recognizer.state == UIGestureRecognizerStateEnded) {
+        // Tự động căn chỉnh sát mép màn hình khi thả tay ra
+        CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+        CGFloat targetX = (btn.center.x < screenWidth / 2) ? 35 : (screenWidth - 35);
+        [UIView animateWithDuration:0.3 animations:^{
+            btn.center = CGPointMake(targetX, MAX(50, MIN([UIScreen mainScreen].bounds.size.height - 50, btn.center.y)));
+        }];
+    }
+}
+
++ (void)handleTap:(id)sender {
     UIWindow *keyWindow = nil;
     for (UIWindow *window in [UIApplication sharedApplication].windows) {
         if (window.isKeyWindow) {
@@ -75,24 +94,29 @@ static void translateView(UIView *view) {
 }
 @end
 
-// Tạo nút nổi màu xanh trên màn hình
+// Tạo bong bóng nổi di chuyển được trên mọi màn hình
 %hook UIWindow
 - (void)makeKeyAndVisible {
     %orig;
     if (!floatingButton) {
         floatingButton = [UIButton buttonWithType:UIButtonTypeCustom];
-        floatingButton.frame = CGRectMake(20, 120, 46, 46);
+        floatingButton.frame = CGRectMake(20, 150, 50, 50);
         [floatingButton setTitle:@"Dịch" forState:UIControlStateNormal];
-        floatingButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+        floatingButton.titleLabel.font = [UIFont boldSystemFontOfSize:14];
         floatingButton.backgroundColor = [UIColor systemBlueColor];
         [floatingButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-        floatingButton.layer.cornerRadius = 23;
+        floatingButton.layer.cornerRadius = 25;
         floatingButton.layer.shadowColor = [UIColor blackColor].CGColor;
-        floatingButton.layer.shadowOffset = CGSizeMake(0, 2);
-        floatingButton.layer.shadowOpacity = 0.3;
-        floatingButton.layer.shadowRadius = 3;
+        floatingButton.layer.shadowOffset = CGSizeMake(0, 3);
+        floatingButton.layer.shadowOpacity = 0.4;
+        floatingButton.layer.shadowRadius = 4;
         
-        [floatingButton addTarget:[FloatingController class] action:@selector(handleFloatingButton:) forControlEvents:UIControlEventTouchUpInside];
+        // Thêm sự kiện bấm để dịch
+        [floatingButton addTarget:[FloatingController class] action:@selector(handleTap:) forControlEvents:UIControlEventTouchUpInside];
+        
+        // Thêm cử chỉ kéo thả di chuyển như bong bóng chat
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:[FloatingController class] action:@selector(handlePan:)];
+        [floatingButton addGestureRecognizer:pan];
         
         [self addSubview:floatingButton];
         [self bringSubviewToFront:floatingButton];
