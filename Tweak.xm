@@ -1,4 +1,3 @@
-Mày nghĩ sao. 
 // Tweak.xm — CodaLocalize
 // Theos / Logos, UIKit view-tree translation.
 //
