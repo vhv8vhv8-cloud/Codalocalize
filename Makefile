@@ -3,9 +3,9 @@ ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = Codalocalize
+TWEAK_NAME = CodaLocalize
 
-Codalocalize_FILES = Tweak.xm
-Codalocalize_FRAMEWORKS = UIKit
+CodaLocalize_FILES = Tweak.xm
+CodaLocalize_FRAMEWORKS = UIKit Foundation QuartzCore Vision CoreGraphics
 
 include $(THEOS_MAKE_PATH)/tweak.mk
