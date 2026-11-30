@@ -344,7 +344,6 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
     VNRecognizeTextRequest *request = [VNRecognizeTextRequest new];
     request.recognitionLevel = VNRecognizeTextRequestLevelAccurate;
     request.usesLanguageCorrection = YES;
-    // Hỗ trợ nhận diện cả tiếng Trung (zh-Hans/zh-Hant) lẫn tiếng Anh để tối ưu dịch app Trung
     request.recognitionLanguages = @[@"zh-Hans", @"zh-Hant", @"en-US"];
 
     VNImageRequestHandler *handler =
@@ -489,7 +488,7 @@ static void CLInstallButton(UIWindow *window) {
     button.tag = CLButtonTag;
     button.frame = CGRectMake(20, 150, 56, 56);
     [button setTitle:@"Dịch" forState:UIControlStateNormal];
-    [button setTitleColor:UIColor.whiteColor forState:UIColor.whiteColor];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     button.titleLabel.font = [UIFont boldSystemFontOfSize:14];
     button.backgroundColor = [UIColor colorWithRed:0.10 green:0.45 blue:0.95 alpha:0.96];
     button.layer.cornerRadius = 28;
