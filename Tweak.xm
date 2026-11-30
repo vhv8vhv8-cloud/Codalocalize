@@ -1,14 +1,5 @@
 // Tweak.xm — CodaLocalize
 // Theos / Logos — UIKit text translation + on-demand Vision OCR overlay.
-//
-// Preferences:
-// /var/mobile/Library/Preferences/com.codalocalize.plist
-// {
-//   Enabled = 1;
-//   GoogleAPIKey = "YOUR_GOOGLE_CLOUD_TRANSLATION_API_KEY";
-//   TargetLanguage = "vi";
-//   EnableOCR = 1;
-// }
 
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
@@ -16,8 +7,7 @@
 #import <Vision/Vision.h>
 #import <objc/runtime.h>
 
-static NSString * const CLPrefsPath =
-    @"/var/mobile/Library/Preferences/com.codalocalize.plist";
+static NSString * const CLPrefsPath = @"/var/mobile/Library/Preferences/com.codalocalize.plist";
 static NSInteger const CLButtonTag = 0x434C4F43;
 static NSInteger const CLOCRContainerTag = 0x434C4F44;
 
@@ -27,12 +17,12 @@ static char CLButtonTranslatedStatesKey;
 
 static BOOL gEnabled = YES;
 static BOOL gEnableOCR = YES;
-static NSString *gAPIKey;
+static NSString *gAPIKey = nil;
 static NSString *gTargetLanguage = @"vi";
 static NSCache<NSString *, NSString *> *gCache;
 static NSMutableDictionary<NSString *, NSMutableArray *> *gPending;
 static NSURLSession *gSession;
-static NSDate *gRequestCooldownUntil;
+static NSDate *gRequestCooldownUntil = nil;
 static NSUInteger gActiveRequests = 0;
 static NSMutableArray<NSDictionary *> *gRequestQueue;
 static BOOL gOCRRunning = NO;
@@ -50,8 +40,7 @@ static void CLLoadPreferences(void) {
 
     id key = prefs[@"GoogleAPIKey"];
     if ([key isKindOfClass:NSString.class]) {
-        gAPIKey = [[key stringByTrimmingCharactersInSet:
-                    NSCharacterSet.whitespaceAndNewlineCharacterSet] copy];
+        gAPIKey = [[key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] copy];
     }
 
     id lang = prefs[@"TargetLanguage"];
@@ -62,11 +51,9 @@ static void CLLoadPreferences(void) {
 
 static BOOL CLUsableText(NSString *text) {
     if (![text isKindOfClass:NSString.class]) return NO;
-    NSString *trimmed = [text stringByTrimmingCharactersInSet:
-                         NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!trimmed.length || trimmed.length > 5000) return NO;
-    return [trimmed rangeOfCharacterFromSet:
-            NSCharacterSet.alphanumericCharacterSet].location != NSNotFound;
+    return [trimmed rangeOfCharacterFromSet:NSCharacterSet.alphanumericCharacterSet].location != NSNotFound;
 }
 
 static NSString *CLDecodeHTMLEntities(NSString *input) {
@@ -119,12 +106,8 @@ static void CLStartNextRequest(void) {
         NSString *key = job[@"key"];
         gActiveRequests++;
 
-        NSURLComponents *components =
-            [NSURLComponents componentsWithString:
-             @"https://translation.googleapis.com/language/translate/v2"];
-        components.queryItems = @[
-            [NSURLQueryItem queryItemWithName:@"key" value:gAPIKey ?: @""]
-        ];
+        NSURLComponents *components = [NSURLComponents componentsWithString:@"https://translation.googleapis.com/language/translate/v2"];
+        components.queryItems = @[[NSURLQueryItem queryItemWithName:@"key" value:gAPIKey ?: @""]];
         NSURL *url = components.URL;
         if (!url) {
             CLComplete(key, nil);
@@ -132,10 +115,9 @@ static void CLStartNextRequest(void) {
             continue;
         }
 
-        NSMutableURLRequest *request =
-            [NSMutableURLRequest requestWithURL:url
-                                    cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
-                                timeoutInterval:25.0];
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                               cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                           timeoutInterval:25.0];
         request.HTTPMethod = @"POST";
         NSError *encodeError = nil;
         request.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{
@@ -143,44 +125,32 @@ static void CLStartNextRequest(void) {
         } options:0 error:&encodeError];
 
         if (!request.HTTPBody || encodeError) {
-            CLLog(@"Request encoding failed: %@", encodeError);
             CLComplete(key, nil);
             CLFinishRequest();
             continue;
         }
-        [request setValue:@"application/json; charset=utf-8"
-       forHTTPHeaderField:@"Content-Type"];
+        [request setValue:@"application/json; charset=utf-8" forHTTPHeaderField:@"Content-Type"];
 
         [[[gSession dataTaskWithRequest:request
-                      completionHandler:^(NSData *data, NSURLResponse *response,
-                                          NSError *error) {
+                      completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             NSString *translated = nil;
             NSInteger status = [(NSHTTPURLResponse *)response statusCode];
 
             if (!error && status >= 200 && status < 300 && data.length) {
-                NSError *jsonError = nil;
-                id root = [NSJSONSerialization JSONObjectWithData:data
-                                                          options:0 error:&jsonError];
-                id rows = [root isKindOfClass:NSDictionary.class]
-                    ? root[@"data"][@"translations"] : nil;
+                id root = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                id rows = [root isKindOfClass:NSDictionary.class] ? root[@"data"][@"translations"] : nil;
                 id first = [rows isKindOfClass:NSArray.class] ? [rows firstObject] : nil;
-                id value = [first isKindOfClass:NSDictionary.class]
-                    ? first[@"translatedText"] : nil;
+                id value = [first isKindOfClass:NSDictionary.class] ? first[@"translatedText"] : nil;
                 if ([value isKindOfClass:NSString.class] && [value length]) {
                     translated = CLDecodeHTMLEntities(value);
-                } else if (jsonError) {
-                    CLLog(@"Invalid API JSON: %@", jsonError);
                 }
             }
 
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (status == 429 || status >= 500) {
-                    gRequestCooldownUntil =
-                        [NSDate dateWithTimeIntervalSinceNow:30.0];
+                    gRequestCooldownUntil = [NSDate dateWithTimeIntervalSinceNow:30.0];
                 }
                 if (translated.length) [gCache setObject:translated forKey:key];
-                else CLLog(@"Translation failed HTTP %ld: %@",
-                           (long)status, error.localizedDescription ?: @"API error");
                 CLComplete(key, translated);
                 CLFinishRequest();
             });
@@ -207,8 +177,7 @@ static void CLTranslate(NSString *source, void (^completion)(NSString *)) {
         return;
     }
 
-    if (gRequestCooldownUntil &&
-        [gRequestCooldownUntil timeIntervalSinceNow] > 0) {
+    if (gRequestCooldownUntil && [gRequestCooldownUntil timeIntervalSinceNow] > 0) {
         completion(nil);
         return;
     }
@@ -223,8 +192,7 @@ static void CLTranslate(NSString *source, void (^completion)(NSString *)) {
 static void CLTranslateAndSet(id object, NSString *source,
                               NSString *(^getter)(void),
                               void (^setter)(NSString *)) {
-    if (!object || !getter || !setter || !CLUsableText(source) ||
-        CLIsMarkedTranslated(object, source)) return;
+    if (!object || !getter || !setter || !CLUsableText(source) || CLIsMarkedTranslated(object, source)) return;
 
     __weak id weakObject = object;
     NSString *snapshot = [source copy];
@@ -233,8 +201,7 @@ static void CLTranslateAndSet(id object, NSString *source,
         if (!strongObject || !translated.length) return;
         if (![getter() isEqualToString:snapshot]) return;
         setter(translated);
-        objc_setAssociatedObject(strongObject, &CLTranslatedTextKey,
-                                 translated, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        objc_setAssociatedObject(strongObject, &CLTranslatedTextKey, translated, OBJC_ASSOCIATION_COPY_NONATOMIC);
     });
 }
 
@@ -253,12 +220,10 @@ static void CLScanView(UIView *view) {
         UIButton *button = (UIButton *)view;
         UIControlState states[] = { UIControlStateNormal, UIControlStateHighlighted,
                                     UIControlStateDisabled, UIControlStateSelected };
-        NSMutableDictionary *marks =
-            objc_getAssociatedObject(button, &CLButtonTranslatedStatesKey);
+        NSMutableDictionary *marks = objc_getAssociatedObject(button, &CLButtonTranslatedStatesKey);
         if (!marks) {
             marks = [NSMutableDictionary dictionary];
-            objc_setAssociatedObject(button, &CLButtonTranslatedStatesKey,
-                                     marks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(button, &CLButtonTranslatedStatesKey, marks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         for (NSUInteger i = 0; i < sizeof(states)/sizeof(states[0]); i++) {
             UIControlState state = states[i];
@@ -268,11 +233,9 @@ static void CLScanView(UIView *view) {
             NSString *snapshot = [source copy];
             CLTranslate(snapshot, ^(NSString *translated) {
                 UIButton *b = weakButton;
-                if (!b || !translated.length ||
-                    ![[b titleForState:state] isEqualToString:snapshot]) return;
+                if (!b || !translated.length || ![[b titleForState:state] isEqualToString:snapshot]) return;
                 [b setTitle:translated forState:state];
-                NSMutableDictionary *m =
-                    objc_getAssociatedObject(b, &CLButtonTranslatedStatesKey);
+                NSMutableDictionary *m = objc_getAssociatedObject(b, &CLButtonTranslatedStatesKey);
                 if (m) m[@(state)] = translated;
             });
         }
@@ -281,9 +244,8 @@ static void CLScanView(UIView *view) {
         NSString *source = field.placeholder;
         if (source.length) {
             __weak UITextField *weakField = field;
-            CLTranslateAndSet(field, source,
-                ^NSString *{ return weakField.placeholder; },
-                ^(NSString *s) { weakField.placeholder = s; });
+            CLTranslateAndSet(field, source, ^NSString *{ return weakField.placeholder; },
+                              ^(NSString *s) { weakField.placeholder = s; });
         }
     } else if ([view isKindOfClass:UITextView.class]) {
         UITextView *tv = (UITextView *)view;
@@ -291,7 +253,7 @@ static void CLScanView(UIView *view) {
             NSString *source = tv.text;
             __weak UITextView *weakTV = tv;
             CLTranslateAndSet(tv, source, ^NSString *{ return weakTV.text; },
-                              ^(NSString *s) { weakTV.text = s; });
+                              ^(NSString *s) { tv.text = s; });
         }
     }
 
@@ -307,8 +269,7 @@ static UIView *CLOCRContainerForWindow(UIWindow *window) {
         container.tag = CLOCRContainerTag;
         container.userInteractionEnabled = NO;
         container.backgroundColor = UIColor.clearColor;
-        container.autoresizingMask = UIViewAutoresizingFlexibleWidth |
-                                     UIViewAutoresizingFlexibleHeight;
+        container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [window addSubview:container];
     }
     return container;
@@ -319,16 +280,14 @@ static void CLOCRClearOverlay(UIWindow *window) {
     [container.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
 }
 
-static UIImage *CLCaptureWindow(UIWindow *window, UIView *button,
-                                UIView *ocrContainer) {
+static UIImage *CLCaptureWindow(UIWindow *window, UIView *button, UIView *ocrContainer) {
     BOOL oldButtonHidden = button.hidden;
     BOOL oldOCRHidden = ocrContainer.hidden;
     button.hidden = YES;
     ocrContainer.hidden = YES;
 
     UIGraphicsBeginImageContextWithOptions(window.bounds.size, NO, 0);
-    BOOL rendered = [window drawViewHierarchyInRect:window.bounds
-                                 afterScreenUpdates:YES];
+    BOOL rendered = [window drawViewHierarchyInRect:window.bounds afterScreenUpdates:YES];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
     UIGraphicsEndImageContext();
 
@@ -346,22 +305,15 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
     request.usesLanguageCorrection = YES;
     request.recognitionLanguages = @[@"zh-Hans", @"zh-Hant", @"en-US"];
 
-    VNImageRequestHandler *handler =
-        [[VNImageRequestHandler alloc] initWithCGImage:image.CGImage options:@{}];
+    VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image.CGImage options:@{}];
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *error = nil;
-        BOOL ok = [handler performRequests:@[request] error:&error];
-        NSArray<VNRecognizedTextObservation *> *observations =
-            [request.results isKindOfClass:NSArray.class] ? request.results : @[];
+        [handler performRequests:@[request] error:&error];
+        NSArray<VNRecognizedTextObservation *> *observations = [request.results isKindOfClass:NSArray.class] ? request.results : @[];
 
         dispatch_async(dispatch_get_main_queue(), ^{
             gOCRRunning = NO;
-            if (!ok) {
-                CLLog(@"Vision OCR failed: %@", error);
-                return;
-            }
-
             UIView *container = [window viewWithTag:CLOCRContainerTag];
             if (!container) return;
             CLOCRClearOverlay(window);
@@ -371,8 +323,7 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
             CGFloat scaleY = CGRectGetHeight(window.bounds) / imageSize.height;
 
             for (VNRecognizedTextObservation *observation in observations) {
-                VNRecognizedText *candidate =
-                    [[observation topCandidates:1] firstObject];
+                VNRecognizedText *candidate = [[observation topCandidates:1] firstObject];
                 NSString *source = candidate.string;
                 if (!CLUsableText(source)) continue;
 
@@ -389,9 +340,7 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
                 label.numberOfLines = 0;
                 label.adjustsFontSizeToFitWidth = YES;
                 label.minimumScaleFactor = 0.65;
-                label.font = [UIFont systemFontOfSize:
-                    MAX(10.0, MIN(20.0, CGRectGetHeight(rect) * 0.75))
-                    weight:UIFontWeightSemibold];
+                label.font = [UIFont systemFontOfSize:MAX(10.0, MIN(20.0, CGRectGetHeight(rect) * 0.75)) weight:UIFontWeightSemibold];
                 label.textColor = UIColor.whiteColor;
                 label.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.82];
                 label.layer.cornerRadius = 3.0;
@@ -430,7 +379,6 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
 
     if (!gAPIKey.length) {
         [sender setTitle:@"API?" forState:UIControlStateNormal];
-        CLLog(@"Missing GoogleAPIKey in %@", CLPrefsPath);
         return;
     }
 
@@ -442,11 +390,9 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
         UIView *container = CLOCRContainerForWindow(window);
         UIImage *snapshot = CLCaptureWindow(window, sender, container);
         if (snapshot) CLOCRRecognize(window, snapshot);
-        else CLLog(@"Could not capture this window for OCR.");
     }
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (sender.window) [sender setTitle:@"Dịch" forState:UIControlStateNormal];
     });
 }
@@ -457,12 +403,10 @@ static void CLOCRRecognize(UIWindow *window, UIImage *image) {
     if (!button || !parent) return;
 
     CGPoint delta = [recognizer translationInView:parent];
-    button.center = CGPointMake(button.center.x + delta.x,
-                                button.center.y + delta.y);
+    button.center = CGPointMake(button.center.x + delta.x, button.center.y + delta.y);
     [recognizer setTranslation:CGPointZero inView:parent];
 
-    if (recognizer.state == UIGestureRecognizerStateEnded ||
-        recognizer.state == UIGestureRecognizerStateCancelled) {
+    if (recognizer.state == UIGestureRecognizerStateEnded || recognizer.state == UIGestureRecognizerStateCancelled) {
         CGFloat w = CGRectGetWidth(parent.bounds);
         CGFloat h = CGRectGetHeight(parent.bounds);
         CGFloat x = button.center.x < w/2.0 ? 30.0 : w - 30.0;
@@ -497,18 +441,14 @@ static void CLInstallButton(UIWindow *window) {
     button.layer.shadowOpacity = 0.30;
     button.layer.shadowRadius = 4;
 
-    [button addTarget:CLFloatingController.class action:@selector(tap:)
-     forControlEvents:UIControlEventTouchUpInside];
-    UIPanGestureRecognizer *pan =
-        [[UIPanGestureRecognizer alloc] initWithTarget:CLFloatingController.class
-                                                action:@selector(pan:)];
+    [button addTarget:CLFloatingController.class action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:CLFloatingController.class action:@selector(pan:)];
     pan.cancelsTouchesInView = NO;
     [button addGestureRecognizer:pan];
 
     [window addSubview:button];
     [window bringSubviewToFront:button];
-    objc_setAssociatedObject(window, &CLWindowButtonKey, button,
-                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(window, &CLWindowButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 #pragma mark - Logos hooks
@@ -532,14 +472,12 @@ static void CLInstallButton(UIWindow *window) {
         gPending = [NSMutableDictionary dictionary];
         gRequestQueue = [NSMutableArray array];
 
-        NSURLSessionConfiguration *configuration =
-            [NSURLSessionConfiguration ephemeralSessionConfiguration];
+        NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration ephemeralSessionConfiguration];
         configuration.timeoutIntervalForRequest = 25.0;
         configuration.HTTPMaximumConnectionsPerHost = 3;
         gSession = [NSURLSession sessionWithConfiguration:configuration];
 
         CLLoadPreferences();
-        CLLog(@"Loaded enabled=%d OCR=%d language=%@", gEnabled,
-              gEnableOCR, gTargetLanguage);
+        CLLog(@"Loaded enabled=%d OCR=%d language=%@", gEnabled, gEnableOCR, gTargetLanguage);
     }
 }
