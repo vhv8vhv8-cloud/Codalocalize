@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 
-// Hàm gửi chữ tiếng Trung lên Google Translate để dịch tự động sang tiếng Việt
+// Hàm gọi Google Translate API tự động dịch chữ
 static NSString *autoTranslate(NSString *text) {
     if (!text || text.length == 0 || text.length > 150) return text;
     if ([text rangeOfString:@"http"].location != NSNotFound) return text;
@@ -23,7 +23,6 @@ static NSString *autoTranslate(NSString *text) {
     }
 }
 
-// Tự động bắt và dịch tất cả các nhãn chữ trên giao diện
 %hook UILabel
 - (void)setText:(NSString *)text {
     %orig(autoTranslate(text));
@@ -33,11 +32,5 @@ static NSString *autoTranslate(NSString *text) {
 %hook UIButton
 - (void)setTitle:(NSString *)title forState:(UIControlState)state {
     %orig(autoTranslate(title), state);
-}
-%end
-
-%hook UITextField
-- (void)setPlaceholder:(NSString *)placeholder {
-    %orig(autoTranslate(placeholder));
 }
 %end
