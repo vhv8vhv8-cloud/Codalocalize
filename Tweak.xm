@@ -3,7 +3,7 @@
 
 static UIButton *floatingButton = nil;
 
-// Hàm gọi Google Translate API dịch chữ
+// Hàm gọi Google Translate API dịch chữ tự động
 static NSString *translateString(NSString *text) {
     if (!text || text.length == 0 || text.length > 150) return text;
     if ([text rangeOfString:@"http"].location != NSNotFound) return text;
@@ -25,11 +25,12 @@ static NSString *translateString(NSString *text) {
     }
 }
 
-// Đệ quy quét toàn bộ màn hình để dịch nhãn và nút
-static void translateView(UIView *view) {
+// Hàm quét sâu toàn bộ hệ thống view và cửa sổ của app để dịch toàn màn hình
+static void scanAndTranslateView(UIView *view) {
     for (UIView *subview in view.subviews) {
         if (subview == floatingButton) continue;
         
+        // Dịch UILabel
         if ([subview isKindOfClass:[UILabel class]]) {
             UILabel *label = (UILabel *)subview;
             NSString *origText = label.text;
@@ -41,7 +42,9 @@ static void translateView(UIView *view) {
                     });
                 });
             }
-        } else if ([subview isKindOfClass:[UIButton class]]) {
+        } 
+        // Dịch UIButton
+        else if ([subview isKindOfClass:[UIButton class]]) {
             UIButton *btn = (UIButton *)subview;
             NSString *currentTitle = [btn titleForState:UIControlStateNormal];
             if (currentTitle.length > 0) {
@@ -53,8 +56,34 @@ static void translateView(UIView *view) {
                 });
             }
         }
+        // Dịch UITextField
+        else if ([subview isKindOfClass:[UITextField class]]) {
+            UITextField *textField = (UITextField *)subview;
+            if (textField.placeholder.length > 0) {
+                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    NSString *trans = translateString(textField.placeholder);
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        textField.placeholder = trans;
+                    });
+                });
+            }
+        }
+        // Dịch UITextView
+        else if ([subview isKindOfClass:[UITextView class]]) {
+            UITextView *textView = (UITextView *)subview;
+            if (textView.text.length > 0) {
+                dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                    NSString *trans = translateString(textView.text);
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        textView.text = trans;
+                    });
+                });
+            }
+        }
+        
+        // Tiếp tục quét đệ quy các tầng con bên trong
         if (subview.subviews.count > 0) {
-            translateView(subview);
+            scanAndTranslateView(subview);
         }
     }
 }
@@ -71,7 +100,6 @@ static void translateView(UIView *view) {
     [recognizer setTranslation:CGPointZero inView:btn.superview];
     
     if (recognizer.state == UIGestureRecognizerStateEnded) {
-        // Tự động căn chỉnh sát mép màn hình khi thả tay ra
         CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
         CGFloat targetX = (btn.center.x < screenWidth / 2) ? 35 : (screenWidth - 35);
         [UIView animateWithDuration:0.3 animations:^{
@@ -81,20 +109,14 @@ static void translateView(UIView *view) {
 }
 
 + (void)handleTap:(id)sender {
-    UIWindow *keyWindow = nil;
-    for (UIWindow *window in [UIApplication sharedApplication].windows) {
-        if (window.isKeyWindow) {
-            keyWindow = window;
-            break;
-        }
-    }
-    if (keyWindow) {
-        translateView(keyWindow);
+    NSArray *windows = [[UIApplication sharedApplication] windows];
+    for (UIWindow *window in windows) {
+        scanAndTranslateView(window);
     }
 }
 @end
 
-// Tạo bong bóng nổi di chuyển được trên mọi màn hình
+// Khởi tạo bong bóng nổi hiển thị trên mọi cửa sổ giao diện
 %hook UIWindow
 - (void)makeKeyAndVisible {
     %orig;
@@ -111,10 +133,8 @@ static void translateView(UIView *view) {
         floatingButton.layer.shadowOpacity = 0.4;
         floatingButton.layer.shadowRadius = 4;
         
-        // Thêm sự kiện bấm để dịch
         [floatingButton addTarget:[FloatingController class] action:@selector(handleTap:) forControlEvents:UIControlEventTouchUpInside];
         
-        // Thêm cử chỉ kéo thả di chuyển như bong bóng chat
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:[FloatingController class] action:@selector(handlePan:)];
         [floatingButton addGestureRecognizer:pan];
         
