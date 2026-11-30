@@ -9,11 +9,16 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Theos
-        uses: doronz88/action-theos@master
+      - name: Install Theos & Dependencies
+        run: |
+          brew install ldid make
+          git clone --recursive https://github.com/theos/theos.git ~/theos
 
       - name: Make Package
-        run: make package
+        env:
+          THEOS: ~/theos
+        run: |
+          make package
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
