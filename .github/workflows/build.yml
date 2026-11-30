@@ -1,0 +1,22 @@
+name: Build Theos Tweak
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Theos
+        uses: doronz88/action-theos@master
+
+      - name: Make Package
+        run: make package
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Codalocalize-Package
+          path: packages/*.deb
